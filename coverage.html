@@ -1,0 +1,587 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>go-httpx: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/vanduc0209/go-httpx/httpx.go (87.0%)</option>
+				
+				<option value="file1">github.com/vanduc0209/go-httpx/model.go (100.0%)</option>
+				
+				<option value="file2">github.com/vanduc0209/go-httpx/util/util.go (100.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package gohttpx
+
+import (
+        "bytes"
+        "context"
+        "encoding/json"
+        "fmt"
+        "io"
+        "maps"
+        "net"
+        "net/http"
+        "net/url"
+        "strings"
+        "time"
+
+        "github.com/vanduc0209/go-httpx/util"
+)
+
+const (
+        GET    = "GET"
+        POST   = "POST"
+        PUT    = "PUT"
+        DELETE = "DELETE"
+        PATCH  = "PATCH"
+)
+
+type HttpX struct {
+        baseURL      string
+        timeout      time.Duration
+        headers      map[string]string
+        Interceptors *Interceptors
+        client       *http.Client
+}
+
+func NewHttpX(config *Config) *HttpX <span class="cov8" title="1">{
+        if config == nil </span><span class="cov8" title="1">{
+                config = &amp;Config{}
+        }</span>
+
+        <span class="cov8" title="1">httpClient := &amp;http.Client{
+                Timeout: config.Timeout,
+        }
+
+        if config.KeepAlive </span><span class="cov8" title="1">{
+                httpClient.Transport = &amp;http.Transport{
+                        // Keep-Alive settings
+                        DisableKeepAlives:   false,
+                        MaxIdleConns:        util.GetIntOrDefault(config.MaxIdleConns, 100),
+                        MaxIdleConnsPerHost: util.GetIntOrDefault(config.MaxIdleConnsPerHost, 10),
+                        MaxConnsPerHost:     util.GetIntOrDefault(config.MaxConnsPerHost, 0),
+                        IdleConnTimeout: util.GetDurationOrDefault(
+                                config.IdleConnTimeout,
+                                90*time.Second,
+                        ),
+
+                        // Additional transport settings
+                        DisableCompression: config.DisableCompression,
+                        TLSHandshakeTimeout: util.GetDurationOrDefault(
+                                config.TLSHandshakeTimeout,
+                                10*time.Second,
+                        ),
+                        ResponseHeaderTimeout: util.GetDurationOrDefault(
+                                config.ResponseHeaderTimeout,
+                                30*time.Second,
+                        ),
+
+                        // Keep-alive timeout for TCP connections
+                        DialContext: (&amp;net.Dialer{
+                                Timeout:   30 * time.Second,
+                                KeepAlive: util.GetDurationOrDefault(config.KeepAliveTimeout, 30*time.Second),
+                        }).DialContext,
+                }
+        }</span>
+
+        <span class="cov8" title="1">httpX := &amp;HttpX{
+                baseURL:      config.BaseURL,
+                timeout:      config.Timeout,
+                headers:      make(map[string]string),
+                Interceptors: &amp;Interceptors{},
+                client:       httpClient,
+        }
+
+        if config.Headers != nil </span><span class="cov8" title="1">{
+                maps.Copy(httpX.headers, config.Headers)
+        }</span>
+
+        <span class="cov8" title="1">if config.Timeout &gt; 0 </span><span class="cov8" title="1">{
+                httpX.timeout = config.Timeout
+        }</span> else<span class="cov8" title="1"> {
+                httpX.timeout = 30 * time.Second // Default timeout
+        }</span>
+
+        // Handle redirects
+        <span class="cov8" title="1">if config.MaxRedirects &gt; 0 </span><span class="cov0" title="0">{
+                httpX.client.CheckRedirect = func(req *http.Request, via []*http.Request) error </span><span class="cov0" title="0">{
+                        if len(via) &gt;= config.MaxRedirects </span><span class="cov0" title="0">{
+                                return fmt.Errorf("stopped after %d redirects", config.MaxRedirects)
+                        }</span>
+                        <span class="cov0" title="0">return nil</span>
+                }
+        }
+
+        <span class="cov8" title="1">return httpX</span>
+}
+
+// Default client instance
+var defaultClient = NewHttpX(nil)
+
+// Client methods
+func (h *HttpX) Get(url string, config ...*Request) (*Response, error) <span class="cov8" title="1">{
+        req := &amp;Request{Method: "GET", URL: url}
+        if len(config) &gt; 0 &amp;&amp; config[0] != nil </span><span class="cov8" title="1">{
+                mergeConfig(req, config[0])
+        }</span>
+        <span class="cov8" title="1">return h.doRequest(req)</span>
+}
+
+// HTTP method functions
+func Get(url string, config ...*Request) (*Response, error) <span class="cov8" title="1">{
+        return defaultClient.Get(url, config...)
+}</span>
+
+func Post(url string, data any, config ...*Request) (*Response, error) <span class="cov8" title="1">{
+        return defaultClient.Post(url, data, config...)
+}</span>
+
+func Put(url string, data any, config ...*Request) (*Response, error) <span class="cov8" title="1">{
+        return defaultClient.Put(url, data, config...)
+}</span>
+
+func Delete(url string, config ...*Request) (*Response, error) <span class="cov8" title="1">{
+        return defaultClient.Delete(url, config...)
+}</span>
+
+func Patch(url string, data any, config ...*Request) (*Response, error) <span class="cov8" title="1">{
+        return defaultClient.Patch(url, data, config...)
+}</span>
+
+func (h *HttpX) Post(
+        url string,
+        data any,
+        config ...*Request,
+) (*Response, error) <span class="cov8" title="1">{
+        req := &amp;Request{Method: "POST", URL: url, Data: data}
+        if len(config) &gt; 0 &amp;&amp; config[0] != nil </span><span class="cov8" title="1">{
+                mergeConfig(req, config[0])
+        }</span>
+        <span class="cov8" title="1">return h.doRequest(req)</span>
+}
+
+func (h *HttpX) Put(
+        url string,
+        data any,
+        config ...*Request,
+) (*Response, error) <span class="cov8" title="1">{
+        req := &amp;Request{Method: "PUT", URL: url, Data: data}
+        if len(config) &gt; 0 &amp;&amp; config[0] != nil </span><span class="cov0" title="0">{
+                mergeConfig(req, config[0])
+        }</span>
+        <span class="cov8" title="1">return h.doRequest(req)</span>
+}
+
+func (h *HttpX) Delete(url string, config ...*Request) (*Response, error) <span class="cov8" title="1">{
+        req := &amp;Request{Method: "DELETE", URL: url}
+        if len(config) &gt; 0 &amp;&amp; config[0] != nil </span><span class="cov0" title="0">{
+                mergeConfig(req, config[0])
+        }</span>
+        <span class="cov8" title="1">return h.doRequest(req)</span>
+}
+
+func (h *HttpX) Patch(
+        url string,
+        data any,
+        config ...*Request,
+) (*Response, error) <span class="cov8" title="1">{
+        req := &amp;Request{Method: "PATCH", URL: url, Data: data}
+        if len(config) &gt; 0 &amp;&amp; config[0] != nil </span><span class="cov0" title="0">{
+                mergeConfig(req, config[0])
+        }</span>
+        <span class="cov8" title="1">return h.doRequest(req)</span>
+}
+
+// Generic request method
+func (h *HttpX) Request(config *Request) (*Response, error) <span class="cov0" title="0">{
+        return h.doRequest(config)
+}</span>
+
+// func Request(config *Request) (*Response, error) {
+//         return defaultClient.Request(config)
+// }
+
+// Internal request handler
+func (h *HttpX) doRequest(config *Request) (*Response, error) <span class="cov8" title="1">{
+        // Apply request interceptors
+        for _, interceptor := range h.Interceptors.Request </span><span class="cov8" title="1">{
+                if err := interceptor(config); err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+        }
+
+        // Build URL
+        <span class="cov8" title="1">fullURL := h.buildURL(config.URL, config.Params)
+
+        // Prepare request body
+        var body io.Reader
+        var contentType string
+
+        if config.Data != nil </span><span class="cov8" title="1">{
+                switch data := config.Data.(type) </span>{
+                case string:<span class="cov8" title="1">
+                        body = strings.NewReader(data)
+                        contentType = "text/plain"</span>
+                case []byte:<span class="cov8" title="1">
+                        body = bytes.NewReader(data)
+                        contentType = "application/octet-stream"</span>
+                default:<span class="cov8" title="1">
+                        jsonData, err := json.Marshal(data)
+                        if err != nil </span><span class="cov0" title="0">{
+                                return nil, &amp;Error{Message: "Failed to marshal request data", Code: "JSON_MARSHAL_ERROR"}
+                        }</span>
+                        <span class="cov8" title="1">body = bytes.NewReader(jsonData)
+                        contentType = "application/json"</span>
+                }
+        }
+
+        // Create HTTP request
+        <span class="cov8" title="1">ctx := context.Background()
+        if config.Timeout &gt; 0 </span><span class="cov0" title="0">{
+                var cancel context.CancelFunc
+                ctx, cancel = context.WithTimeout(ctx, config.Timeout)
+                defer cancel()
+        }</span>
+
+        <span class="cov8" title="1">httpReq, err := http.NewRequestWithContext(ctx, config.Method, fullURL, body)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, &amp;Error{Message: err.Error(), Code: "REQUEST_CREATION_ERROR"}
+        }</span>
+
+        // Set headers
+        <span class="cov8" title="1">h.setHeaders(httpReq, config, contentType)
+
+        // Make request
+        httpResp, err := h.client.Do(httpReq)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, &amp;Error{Message: err.Error(), Code: "NETWORK_ERROR", Request: httpReq}
+        }</span>
+        <span class="cov8" title="1">defer httpResp.Body.Close()
+
+        // Read response body
+        respBody, err := io.ReadAll(httpResp.Body)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, &amp;Error{Message: err.Error(), Code: "RESPONSE_READ_ERROR"}
+        }</span>
+
+        // Parse response data
+        <span class="cov8" title="1">var responseData any
+        if len(respBody) &gt; 0 </span><span class="cov8" title="1">{
+                contentType := httpResp.Header.Get("Content-Type")
+                if strings.Contains(contentType, "application/json") </span><span class="cov8" title="1">{
+                        if err := json.Unmarshal(respBody, &amp;responseData); err != nil </span><span class="cov0" title="0">{
+                                responseData = string(respBody)
+                        }</span>
+                } else<span class="cov8" title="1"> {
+                        responseData = string(respBody)
+                }</span>
+        }
+
+        // Build response headers map
+        <span class="cov8" title="1">responseHeaders := make(map[string]string)
+        for key, values := range httpResp.Header </span><span class="cov8" title="1">{
+                if len(values) &gt; 0 </span><span class="cov8" title="1">{
+                        responseHeaders[key] = values[0]
+                }</span>
+        }
+
+        <span class="cov8" title="1">response := &amp;Response{
+                Data:       responseData,
+                Status:     httpResp.StatusCode,
+                StatusText: httpResp.Status,
+                Headers:    responseHeaders,
+                Config:     config,
+        }
+
+        // Check for HTTP errors
+        if httpResp.StatusCode &gt;= 400 </span><span class="cov8" title="1">{
+                return response, &amp;Error{
+                        Message:  fmt.Sprintf("Request failed with status code %d", httpResp.StatusCode),
+                        Code:     "HTTP_ERROR",
+                        Config:   config,
+                        Request:  httpReq,
+                        Response: response,
+                }
+        }</span>
+
+        // Apply response interceptors
+        <span class="cov8" title="1">for _, interceptor := range h.Interceptors.Response </span><span class="cov8" title="1">{
+                if err := interceptor(response); err != nil </span><span class="cov0" title="0">{
+                        return response, err
+                }</span>
+        }
+
+        <span class="cov8" title="1">return response, nil</span>
+}
+
+// Helper methods
+func (h *HttpX) buildURL(path string, params map[string]string) string <span class="cov8" title="1">{
+        fullURL := path
+        if h.baseURL != "" &amp;&amp; !strings.HasPrefix(path, "http") </span><span class="cov8" title="1">{
+                fullURL = strings.TrimSuffix(h.baseURL, "/") + "/" + strings.TrimPrefix(path, "/")
+        }</span>
+
+        <span class="cov8" title="1">if len(params) &gt; 0 </span><span class="cov8" title="1">{
+                u, err := url.Parse(fullURL)
+                if err == nil </span><span class="cov8" title="1">{
+                        q := u.Query()
+                        for key, value := range params </span><span class="cov8" title="1">{
+                                q.Set(key, value)
+                        }</span>
+                        <span class="cov8" title="1">u.RawQuery = q.Encode()
+                        fullURL = u.String()</span>
+                }
+        }
+
+        <span class="cov8" title="1">return fullURL</span>
+}
+
+func (h *HttpX) setHeaders(req *http.Request, config *Request, contentType string) <span class="cov8" title="1">{
+        // Set default headers
+        for key, value := range h.headers </span><span class="cov8" title="1">{
+                req.Header.Set(key, value)
+        }</span>
+
+        // Set content type if not already set
+        <span class="cov8" title="1">if contentType != "" &amp;&amp; req.Header.Get("Content-Type") == "" </span><span class="cov8" title="1">{
+                req.Header.Set("Content-Type", contentType)
+        }</span>
+
+        // Set config headers
+        <span class="cov8" title="1">if config.Headers != nil </span><span class="cov8" title="1">{
+                for key, value := range config.Headers </span><span class="cov8" title="1">{
+                        req.Header.Set(key, value)
+                }</span>
+        }
+}
+
+func mergeConfig(target, source *Request) <span class="cov8" title="1">{
+        if source.Headers != nil </span><span class="cov8" title="1">{
+                if target.Headers == nil </span><span class="cov8" title="1">{
+                        target.Headers = make(map[string]string)
+                }</span>
+                <span class="cov8" title="1">for k, v := range source.Headers </span><span class="cov8" title="1">{
+                        target.Headers[k] = v
+                }</span>
+        }
+        <span class="cov8" title="1">if source.Params != nil </span><span class="cov8" title="1">{
+                if target.Params == nil </span><span class="cov8" title="1">{
+                        target.Params = make(map[string]string)
+                }</span>
+                <span class="cov8" title="1">for k, v := range source.Params </span><span class="cov8" title="1">{
+                        target.Params[k] = v
+                }</span>
+        }
+        <span class="cov8" title="1">if source.Timeout &gt; 0 </span><span class="cov8" title="1">{
+                target.Timeout = source.Timeout
+        }</span>
+}
+
+// Utility functions for common use cases
+func (h *HttpX) SetBaseURL(baseURL string) <span class="cov8" title="1">{
+        h.baseURL = baseURL
+}</span>
+
+func (h *HttpX) SetTimeout(timeout time.Duration) <span class="cov8" title="1">{
+        h.timeout = timeout
+        h.client.Timeout = timeout
+}</span>
+
+func (h *HttpX) SetDefaultHeader(key, value string) <span class="cov8" title="1">{
+        h.headers[key] = value
+}</span>
+
+func (h *HttpX) SetDefaultHeaders(headers map[string]string) <span class="cov8" title="1">{
+        for k, v := range headers </span><span class="cov8" title="1">{
+                h.headers[k] = v
+        }</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package gohttpx
+
+import (
+        "fmt"
+        "net/http"
+        "time"
+)
+
+// Config represents client configuration
+type Config struct {
+        BaseURL      string            `json:"baseURL"`
+        Timeout      time.Duration     `json:"timeout"`
+        Headers      map[string]string `json:"headers"`
+        MaxRedirects int               `json:"maxRedirects"`
+
+        // Keep-Alive configuration
+        KeepAlive           bool          `json:"keepAlive"`           // Enable/disable keep-alive
+        MaxIdleConns        int           `json:"maxIdleConns"`        // Maximum idle connections
+        MaxIdleConnsPerHost int           `json:"maxIdleConnsPerHost"` // Maximum idle connections per host
+        MaxConnsPerHost     int           `json:"maxConnsPerHost"`     // Maximum connections per host
+        IdleConnTimeout     time.Duration `json:"idleConnTimeout"`     // Idle connection timeout
+        KeepAliveTimeout    time.Duration `json:"keepAliveTimeout"`    // Keep-alive timeout
+
+        // Additional transport settings
+        DisableCompression    bool          `json:"disableCompression"`    // Disable gzip compression
+        TLSHandshakeTimeout   time.Duration `json:"tlsHandshakeTimeout"`   // TLS handshake timeout
+        ResponseHeaderTimeout time.Duration `json:"responseHeaderTimeout"` // Response header timeout
+}
+
+// Error represents HTTP error
+type Error struct {
+        Message  string        `json:"message"`
+        Code     string        `json:"code"`
+        Config   *Request      `json:"config"`
+        Request  *http.Request `json:"request"`
+        Response *Response     `json:"response"`
+}
+
+func (e *Error) Error() string <span class="cov8" title="1">{
+        if e.Response != nil </span><span class="cov8" title="1">{
+                return fmt.Sprintf("Request failed with status code %d", e.Response.Status)
+        }</span>
+        <span class="cov8" title="1">return e.Message</span>
+}
+
+// Request represents HTTP request configuration
+type Request struct {
+        Method  string            `json:"method"`
+        URL     string            `json:"url"`
+        Headers map[string]string `json:"headers"`
+        Data    interface{}       `json:"data"`
+        Params  map[string]string `json:"params"`
+        Timeout time.Duration     `json:"timeout"`
+}
+
+// Response represents HTTP response
+type Response struct {
+        Data       interface{}       `json:"data"`
+        Status     int               `json:"status"`
+        StatusText string            `json:"statusText"`
+        Headers    map[string]string `json:"headers"`
+        Config     *Request          `json:"config"`
+}
+
+// Interceptors for request and response
+type Interceptors struct {
+        Request  []RequestInterceptor
+        Response []ResponseInterceptor
+}
+
+type RequestInterceptor func(*Request) error
+type ResponseInterceptor func(*Response) error
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package util
+
+import "time"
+
+// Helper functions for default values
+func GetIntOrDefault(value, defaultValue int) int <span class="cov8" title="1">{
+        if value &lt;= 0 </span><span class="cov8" title="1">{
+                return defaultValue
+        }</span>
+        <span class="cov8" title="1">return value</span>
+}
+
+func GetDurationOrDefault(value, defaultValue time.Duration) time.Duration <span class="cov8" title="1">{
+        if value &lt;= 0 </span><span class="cov8" title="1">{
+                return defaultValue
+        }</span>
+        <span class="cov8" title="1">return value</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
